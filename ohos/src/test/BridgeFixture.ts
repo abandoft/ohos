@@ -341,9 +341,35 @@ async function concurrentRegistrations() {
   return { shared, events, remaining: listeners.size };
 }
 
+async function abilityLifetime() {
+  let selected!: () => void, invoked!: () => void;
+  const selecting = new Promise<void>(resolve => { selected = resolve; });
+  const invoking = new Promise<void>(resolve => { invoked = resolve; });
+  let loadMethod!: (fn: () => void) => void, finishBackground!: (n: number) => void;
+  const method = new Promise<() => void>(resolve => { loadMethod = resolve; });
+  const background = new Promise<number>(resolve => { finishBackground = resolve; });
+  let generation = 1, lateCalls = 0;
+  const { bridge, call } = setup({
+    get delayed() { selected(); return method; },
+    waiting() { invoked(); return new Promise<void>(() => {}); },
+    background: () => background,
+  });
+  bridge.setContext({});
+  const scoped = (name: string) => errorMessage(
+    bridge.dispatch(['call', root, name, []], () => generation === 1));
+  const stale = scoped('delayed'), waiting = scoped('waiting'), free = call('background', []);
+  await Promise.all([selecting, invoking]);
+  generation++;
+  bridge.setContext(null);
+  bridge.setContext({});
+  loadMethod(() => { lateCalls++; });
+  finishBackground(7);
+  return { stale: await stale, waiting: await waiting, background: (await free)[0], lateCalls };
+}
+
 const scenarios: Record<string, () => Promise<unknown>> = {
   handles, buffers, events, proxy, completion, collections, detach, token, audio, once, asyncOff, exportsAndAttributes,
-  scopedListeners, subscriberDisposal, disposeDuringModuleLoad, concurrentRegistrations,
+  scopedListeners, subscriberDisposal, disposeDuringModuleLoad, concurrentRegistrations, abilityLifetime,
 };
 scenarios[process.argv[2]]().then(result => {
   console.log(JSON.stringify(result, (_key, value) => value instanceof Uint8Array ? Array.from(value) : value));

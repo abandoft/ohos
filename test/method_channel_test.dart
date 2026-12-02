@@ -31,12 +31,80 @@ void main() {
     completion = null;
     messenger.setMockMethodCallHandler(channel, (call) async {
       calls.add(call);
-      if (call.method == 'release' || call.method == 'forgetCallback')
+      if (call.method == 'release' || call.method == 'forgetCallback') {
         return null;
+      }
       return [result, updates, if (completion != null) completion];
     });
   });
   tearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+  Future<void> native(String method, Object arguments) async {
+    final done = Completer<void>();
+    await messenger.handlePlatformMessage(
+      channel.name,
+      const StandardMethodCodec().encodeMethodCall(
+        MethodCall(method, arguments),
+      ),
+      (_) => done.complete(),
+    );
+    await done.future;
+  }
+
+  test('UIAbility detach only ends the matching scoped operation', () async {
+    final started = Completer<void>(), finish = Completer<void>();
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'abilityGeneration') return 9;
+      expect(call.method, 'scopedDispatch');
+      expect(call.arguments[0], 9);
+      started.complete();
+      await finish.future;
+      return [1, []];
+    });
+    final operation = withOhosAbility(
+      () => basicServicesKit.deviceInfo.sdkApiVersion,
+    );
+    await started.future;
+    await native('abilityDetached', 8);
+    final check = expectLater(
+      operation,
+      throwsA(
+        isA<PlatformException>().having((e) => e.code, 'code', 'DETACHED'),
+      ),
+    );
+    await native('abilityDetached', 9);
+    await check;
+    finish.complete();
+  });
+
+  test(
+    'native pages own their route and observe early and repeated close notifications',
+    () async {
+      String? opened;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        calls.add(call);
+        if (call.method == 'openPage') {
+          opened = call.arguments[0];
+          expect(call.arguments[1], ['handle', 'engine', 1]);
+          await native('pageClosed', [opened, 'detached']);
+        }
+        if (call.method == 'dispatch') {
+          return [
+            ['handle', 'engine', 1],
+            [],
+          ];
+        }
+        return null;
+      });
+      final content = await OhosTarget.host('view').$view();
+      final page = await content.openPage();
+      expect(await page.closed, OhosPageCloseReason.detached);
+      await native('pageClosed', [opened, 'closed']);
+      await page.close();
+      expect(calls.where((c) => c.method == 'closePage'), isEmpty);
+      await content.dispose();
+    },
+  );
 
   test(
     'listeners use the selective removal signature declared by each SDK',

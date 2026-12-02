@@ -4,18 +4,21 @@ import 'dart:typed_data';
 import 'package:flutter/services.dart';
 
 part 'arguments.dart';
+part 'ability.dart';
 
 const _channel = MethodChannel('com.abandoft.ohos/api22');
 
 /// ArkTS undefined. Use null for an explicit ArkTS null.
 const ohosUndefined = OhosUndefined._();
 
+/// The type of [ohosUndefined], the explicit ArkTS `undefined` argument.
 final class OhosUndefined {
   const OhosUndefined._();
 }
 
 /// An ArkTS value. Generated extension types expose the SDK members on it.
 class OhosTarget implements OhosSyncCallable {
+  /// Refers to an SDK [module] or a member reached by following [path].
   const OhosTarget.module(String module, [List<String> path = const []])
     : _wire = const [],
       _module = module,
@@ -26,6 +29,7 @@ class OhosTarget implements OhosSyncCallable {
     : _module = null,
       _path = const [];
 
+  /// Creates a local record using the ArkTS property names in [fields].
   factory OhosTarget.record(Map<String, Object?> fields) =>
       OhosTarget._(['record', fields]);
 
@@ -40,16 +44,20 @@ class OhosTarget implements OhosSyncCallable {
   final List<Object?> _wire;
   final _Lease? _lease;
 
+  /// Refers to a nested property without reading it until the next SDK call.
   OhosTarget $child(String key) => _module == null
       ? OhosTarget._(['child', this, key])
       : OhosTarget.module(_module, [..._path, key]);
 
+  /// Reads [key] and optionally converts the result with [decode].
   Future<T> $get<T>(String key, [T Function(Object?)? decode]) =>
       _request('get', this, key, const [], decode);
 
+  /// Reads an optional [key]. An absent property produces a null result.
   Future<T> $getOptional<T>(String key, [T Function(Object?)? decode]) =>
       _request('optional', this, key, const [], decode);
 
+  /// Writes [value] under [key] in the local record or native object.
   Future<void> $set(String key, Object? value) async {
     if (_wire.firstOrNull == 'record') {
       (_wire[1] as Map<String, Object?>)[key] = value;
@@ -71,6 +79,7 @@ class OhosTarget implements OhosSyncCallable {
     return OhosViewContent._(target);
   }
 
+  /// Calls the SDK method named [key] with positional [args].
   Future<T> $call<T>(
     String key,
     List<Object?> args, [
@@ -91,6 +100,7 @@ class OhosTarget implements OhosSyncCallable {
     listener,
   ]);
 
+  /// Invokes this native constructor with positional [args].
   Future<T> $new<T>(List<Object?> args, [T Function(Object?)? decode]) =>
       _request('new', this, '', args, decode);
 
@@ -111,6 +121,7 @@ class OhosTarget implements OhosSyncCallable {
   }
 
   Object? _encode(_Encoder encoder) {
+    if (identical(this, abilityContext)) encoder.usesAbility = true;
     if (_lease?.released == true) throw StateError('OHOS handle was released');
     if (_module != null) return ['module', _module, _path];
     if (_wire.first == 'record') {
@@ -126,9 +137,13 @@ class OhosTarget implements OhosSyncCallable {
 /// Pass [creationParams] to an OhosView with [viewType] and StandardMessageCodec.
 final class OhosViewContent {
   const OhosViewContent._(this._target);
+
+  /// Platform view identifier to pass to Flutter’s `OhosView`.
   static const viewType = 'com.abandoft.ohos/arkui';
   final OhosTarget _target;
   static final _liveParams = Expando<OhosTarget>();
+
+  /// Creation parameters for `OhosView`, encoded with `StandardMessageCodec`.
   List<Object?> get creationParams {
     final params = List<Object?>.unmodifiable(_target._wire);
     // Flutter may create its platform view several frames after preparation.
@@ -136,7 +151,19 @@ final class OhosViewContent {
     return params;
   }
 
+  /// Releases this component’s native reference after its view or page closes.
   Future<void> dispose() => _target.$dispose();
+
+  /// Updates a field declared with ArkUI's @Link decorator.
+  Future<void> setLinkedValue(String field, Object? value) =>
+      _target.$call<void>('setLinkedValue', [field, value]);
+
+  /// Receives `[field, value]` when a linked field changes. The caller owns the callback.
+  Future<void> setLinkListener(OhosCallback? callback) =>
+      _target.$call<void>('setLinkListener', [callback]);
+
+  /// Opens this content in a native ArkUI page managed by the current UIAbility.
+  Future<OhosPage> openPage() => OhosPage._show(this);
 }
 
 final class _Lease {
@@ -147,7 +174,11 @@ final class _Lease {
   Future<void> release() async {
     if (released) return;
     released = true;
-    await _channel.invokeMethod<void>('release', [session, id]);
+    try {
+      await _channel.invokeMethod<void>('release', [session, id]);
+    } on MissingPluginException {
+      // Detaching the engine already released its native references.
+    }
   }
 }
 
@@ -177,16 +208,20 @@ final class OhosBufferWriter implements OhosSyncCallable {
   OhosBufferWriter._(this._target);
   final OhosTarget _target;
 
+  /// Creates an empty native queue for a renderer's synchronous write callback.
   static Future<OhosBufferWriter> create() async => OhosBufferWriter._(
     await _request<OhosTarget>('bufferWriter', null, '', const [], null),
   );
 
+  /// Appends [pcm] to the queue in playback order.
   Future<void> add(Uint8List pcm) => _target.$call<void>('enqueue', [pcm]);
 
   /// The bytes that AudioRenderer has yet to consume.
   Future<int> get queuedBytes => _target.$get<int>('queuedBytes');
 
   Future<void>? _closing;
+
+  /// Closes the queue and releases its native reference.
   Future<void> dispose() => _closing ??= _close();
   Future<void> _close() async {
     try {
@@ -204,6 +239,7 @@ final class OhosBufferWriter implements OhosSyncCallable {
 /// For an SDK that only cancels a whole event or closes its owner, call that
 /// SDK operation when you own the event or resource.
 final class OhosCallback implements OhosCallable {
+  /// Forwards the positional ArkTS arguments to [callback] and awaits its result.
   OhosCallback(FutureOr<Object?> Function(List<Object?>) callback)
     : this._(callback, 'async', null);
 
@@ -239,19 +275,29 @@ final class OhosCallback implements OhosCallable {
   final Object? _value;
 
   bool _disposed = false;
+  bool _registered = false;
+  Future<void>? _closing;
   void _checkActive() {
     if (_disposed) throw StateError('OHOS callback has been disposed');
   }
 
-  Future<void> dispose() async {
+  /// Releases this callback and removes its individually cancellable registrations.
+  Future<void> dispose() {
     _disposed = true;
-    if (!_callbacks.containsKey(_id)) return;
+    _callbacks.remove(_id);
+    if (!_registered) return Future.value();
+    return _closing ??= _forget();
+  }
+
+  Future<void> _forget() async {
     try {
       await _channel.invokeMethod<void>('forgetCallback', _id);
     } on MissingPluginException {
       // The engine that owned these native registrations already detached.
+    } finally {
+      _closing = null;
     }
-    _callbacks.remove(_id);
+    _registered = false;
   }
 }
 
@@ -259,6 +305,22 @@ bool _listening = false;
 void _enableCallbacks() {
   if (_listening) return;
   _channel.setMethodCallHandler((call) async {
+    if (call.method == 'abilityDetached') {
+      _detachments.add(call.arguments as int);
+      return null;
+    }
+    if (call.method == 'pageClosed') {
+      final args = call.arguments as List;
+      OhosPage._open
+          .remove(args[0])
+          ?._finished
+          .complete(
+            args[1] == 'detached'
+                ? OhosPageCloseReason.detached
+                : OhosPageCloseReason.closed,
+          );
+      return null;
+    }
     if (call.method != 'callback') throw MissingPluginException(call.method);
     final args = call.arguments as List;
     final entry = OhosCallback._callbacks[args[0]];
@@ -274,7 +336,10 @@ void _enableCallbacks() {
 /// Sends a native ES Map, preserving key types. Dart string-keyed maps are
 /// sent as ArkTS options/record objects.
 class OhosMap {
+  /// Wraps [entries] as an ArkTS `Map`.
   const OhosMap(this.entries);
+
+  /// The keys and values to send to ArkTS.
   final Map<Object?, Object?> entries;
 }
 
@@ -347,7 +412,12 @@ Future<T> _request<T>(
     input.map(encoder.encode).toList(),
     if (registration != null) registration,
   ];
-  final reply = await _channel.invokeListMethod<Object?>('dispatch', payload);
+  final generation = Zone.current[_abilityKey];
+  final scoped = generation != null || encoder.usesAbility;
+  final reply = await _channel.invokeListMethod<Object?>(
+    scoped ? 'scopedDispatch' : 'dispatch',
+    scoped ? [generation, payload] : payload,
+  );
   if (reply == null) throw const FormatException('Missing OHOS response');
   encoder.copyBack(reply[1] as List);
   final callback = encoder.completion;

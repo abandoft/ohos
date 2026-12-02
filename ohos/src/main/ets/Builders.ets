@@ -196,11 +196,21 @@ async function sdkBuilder(key: string): Promise<WrappedBuilder<[OhosBuilderArgs]
 
 export async function buildView(target: Object[], options: Object): Promise<Object> {
   const opts = viewOptions(options);
-  const args = new OhosBuilderArgs(opts);
   if (target[0] === 'host') {
-    return new OhosViewContent(OhosHost.value(target[1] as string) as WrappedBuilder<[OhosBuilderArgs]>, args);
+    return new OhosViewContent(OhosHost.value(target[1] as string) as WrappedBuilder<[OhosBuilderArgs]>, new OhosBuilderArgs(opts));
   }
   const path = target[2] as string[];
   const key = target[1] + '#' + path.join('.');
-  return new OhosViewContent(await sdkBuilder(key), args);
+  return new OhosViewContent(await sdkBuilder(key), new OhosBuilderArgs(opts, linksFor(key)));
+}
+
+function linksFor(key: string): string[] {
+  switch (key) {
+    case '@ohos.arkui.advanced.Dialog#PopoverDialog': return ["visible"];
+    case '@ohos.arkui.advanced.SegmentButton#SegmentButton': return ["selectedIndexes"];
+    case '@hms.ai.AICaption#AICaptionComponent': return ["isShown"];
+    case '@hms.ai.textReader#TextReaderIcon': return ["readState"];
+    case '@hms.core.account.LoginComponent#LoginPanel': return ["show"];
+    default: return [];
+  }
 }

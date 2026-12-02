@@ -8,6 +8,11 @@ export 'src/bridge.dart'
     show
         OhosTarget,
         OhosViewContent,
+        OhosPage,
+        OhosPageCloseReason,
+        ohosCanIUse,
+        withOhosAbility,
+        ohosAbilityDetachments,
         OhosCallback,
         OhosCallable,
         OhosSyncCallable,

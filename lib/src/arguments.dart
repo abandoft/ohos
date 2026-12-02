@@ -7,7 +7,7 @@ final class _Omitted {
   const _Omitted();
 }
 
-// The SDK's one-shot AsyncCallback completes the call and its out parameters.
+/// Marks an SDK completion callback so its call can update output parameters.
 Object? ohosCompletion(Object? callback) =>
     callback is OhosCallable ? _Completion(callback) : callback;
 
@@ -17,6 +17,7 @@ final class _Completion {
 }
 
 class _Encoder {
+  bool usesAbility = false;
   final _values = <Object>[];
   final _ids = Map<Object, int>.identity();
   // TypedData.buffer may return distinct wrappers for the same backing store.
@@ -24,8 +25,9 @@ class _Encoder {
   OhosCallback? completion;
 
   Object? encode(Object? value) {
-    if (value == null || value is bool || value is String || value is num)
+    if (value == null || value is bool || value is String || value is num) {
       return value;
+    }
     if (value is OhosUndefined || value is _Omitted) return ['undefined'];
     if (value is BigInt) return ['bigint', value.toString()];
     if (value is DateTime) return ['date', value.millisecondsSinceEpoch];
@@ -43,6 +45,7 @@ class _Encoder {
     }
     if (value is OhosCallback) {
       value._checkActive();
+      value._registered = true;
       OhosCallback._callbacks[value._id] = value;
       _enableCallbacks();
       return ['callback', value._id, value._mode, encode(value._value)];
@@ -91,7 +94,7 @@ class _Encoder {
     }
     if (value is List) return ['array', id, value.map(encode).toList()];
     if (value is Set) return ['set', id, value.map(encode).toList()];
-    if (value is OhosMap)
+    if (value is OhosMap) {
       return [
         'map',
         id,
@@ -100,12 +103,14 @@ class _Encoder {
             [encode(e.key), encode(e.value)],
         ],
       ];
-    if (value is Map)
+    }
+    if (value is Map) {
       return [
         'record',
         id,
         value.map((k, v) => MapEntry(k as String, encode(v))),
       ];
+    }
     throw ArgumentError.value(value, 'value', 'Unsupported ArkTS argument');
   }
 
@@ -123,8 +128,9 @@ class _Encoder {
         case 'array':
           final list = target as List;
           final length = patch[2] as int?;
-          if (length != null && length < list.length)
+          if (length != null && length < list.length) {
             list.removeRange(length, list.length);
+          }
           for (final pair in (patch[3] as List).cast<List>()) {
             final index = pair[0] as int, value = decode(pair[1]);
             if (index == list.length) {

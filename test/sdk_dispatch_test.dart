@@ -188,6 +188,16 @@ void main() {
     'removals': 2,
   });
   scenario(
+    'UIAbility detach cancels scoped SDK calls and preserves background work',
+    'abilityLifetime',
+    {
+      'stale': contains('UIAbility detached'),
+      'waiting': contains('UIAbility detached'),
+      'background': 7,
+      'lateCalls': 0,
+    },
+  );
+  scenario(
     'a registration token that arrives after detach is removed',
     'token',
     {

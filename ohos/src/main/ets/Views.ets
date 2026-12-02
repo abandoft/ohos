@@ -6,7 +6,7 @@ import { Bridge } from './Bridge';
 import { OhosViewContent } from './Host';
 
 @Component
-struct SdkView {
+export struct SdkView {
   content!: OhosViewContent;
   build() {
     Stack({ alignContent: Alignment.TopStart }) {

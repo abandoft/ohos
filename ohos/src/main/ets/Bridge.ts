@@ -117,6 +117,7 @@ export class Bridge {
   private readonly subscriptions = new Set<Subscription>();
   private readonly registering = new Map<Arguments, Set<string>>();
   private readonly pending = new Set<() => void>();
+  private readonly abilityWaiters = new Set<() => void>();
   private context: Object | null = null;
   private closed = false;
 
@@ -128,12 +129,16 @@ export class Bridge {
   ) {}
 
   setContext(context: Object | null): void {
+    if (this.context !== null && this.context !== context) {
+      for (const stop of this.abilityWaiters) stop();
+      this.abilityWaiters.clear();
+    }
     this.context = context;
   }
 
   dispose(): void {
     this.closed = true;
-    this.context = null;
+    this.setContext(null);
     for (const cancel of this.pending) cancel();
     this.pending.clear();
     for (const entry of this.subscriptions) {
@@ -196,9 +201,10 @@ export class Bridge {
   }
 
   private async call(owner: unknown, key: string, args: unknown[], values: unknown[],
-    registration: Registration | undefined, frame: Arguments): Promise<unknown> {
+    registration: Registration | undefined, frame: Arguments, active?: () => boolean): Promise<unknown> {
     const method = await field(owner, key) as SdkCallback;
     if (this.closed) throw new Error('HarmonyOS engine detached');
+    if (active && !active()) throw new Error('UIAbility detached');
     if (registration) {
       if (frame.registrationCancelled) throw new Error('HarmonyOS callback disposed during registration');
       const [remove, indices, listener] = registration;
@@ -227,7 +233,7 @@ export class Bridge {
           if (source === -1) entry.args[index] = token;
         }
         entry.ready = true;
-        if (this.closed || entry.cancelled) await this.unsubscribe(entry);
+        if (this.closed || entry.cancelled || (active && !active())) await this.unsubscribe(entry);
         return token;
       } catch (error) {
         this.subscriptions.delete(entry);
@@ -440,10 +446,15 @@ export class Bridge {
     }
   }
 
-  async dispatch(message: Object): Promise<DispatchReply> {
+  async dispatch(message: Object, active?: () => boolean): Promise<DispatchReply> {
     const [op, target, key, values, registration] = message as DispatchRequest;
     if (this.closed) throw new Error('HarmonyOS engine detached');
     const frame = new Arguments();
+    let stop: (() => void) | undefined;
+    const detached = active ? new Promise<void>(resolve => {
+      stop = () => { frame.cancel?.(); resolve(); };
+      this.abilityWaiters.add(stop);
+    }) : undefined;
     if (registration) this.registering.set(frame, callbackIds(values[registration[2]]));
     try {
       if (op === 'bufferWriter') {
@@ -452,14 +463,17 @@ export class Bridge {
       }
       if (op === 'view') {
         const options = await this.decode(values[0], frame);
-        const content = await this.view(target, options as Object);
         if (this.closed) throw new Error('HarmonyOS engine detached');
+        if (active && !active()) throw new Error('UIAbility detached');
+        const content = await this.view(target, options as Object);
+        if (this.closed || (active && !active())) throw new Error('HarmonyOS host detached');
         return [this.reference(content), []];
       }
       const owner = await this.decode(target, frame);
       const args: unknown[] = [];
       for (const v of values) args.push(await this.decode(v, frame));
       if (this.closed) throw new Error('HarmonyOS engine detached');
+      if (active && !active()) throw new Error('UIAbility detached');
       let result: unknown;
       switch (op) {
         case 'get':
@@ -474,21 +488,24 @@ export class Bridge {
         case 'call':
           if (key === 'on' && args[0] === 'writeData' && Array.isArray(values[1]) && values[1][0] === 'callback')
             throw new TypeError('writeData requires OhosBufferWriter or a synchronous host callback');
-          result = this.call(owner, key, args, values, registration, frame);
+          result = this.call(owner, key, args, values, registration, frame, active);
           break;
         case 'apply': result = Reflect.apply(owner as SdkCallback, undefined, args); break;
         case 'new': result = Reflect.construct(owner as new (...args: unknown[]) => object, args); break;
         case 'snapshot': result = owner; break;
         default: throw new TypeError('Unknown HarmonyOS operation ' + op);
       }
-      const value = await result;
+      const value = detached ? await Promise.race([result, detached]) : await result;
+      if (active && !active()) throw new Error('UIAbility detached');
       const completed = frame.completion ? await frame.completion : null;
       if (this.closed) throw new Error('HarmonyOS engine detached');
+      if (active && !active()) throw new Error('UIAbility detached');
       const encode = (v: unknown) => this.encode(v, false, new Set(), frame);
       const response: DispatchReply = [this.encode(value, op === 'snapshot'), frame.updates(encode)];
       if (completed) response[2] = completed.map(encode);
       return response;
     } finally {
+      if (stop) this.abilityWaiters.delete(stop);
       if (registration) this.registering.delete(frame);
       if (frame.cancel) this.pending.delete(frame.cancel);
     }

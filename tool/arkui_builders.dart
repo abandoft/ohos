@@ -2,6 +2,7 @@ part of 'dart_bindings.dart';
 
 void emitBuilders(Map config) {
   final dispatch = <String>[];
+  final linkedFields = <String>[];
   const dir = 'ohos/src/main/ets';
   for (final u in units.values.where((u) => u.kit == null)) {
     final lines = <String>[], imports = <String>[];
@@ -22,14 +23,25 @@ void emitBuilders(Map config) {
             'PageTransitionExit',
             'ForEach',
             'Repeat',
-          ].contains(key))
+          ].contains(key)) {
         continue;
+      }
       final name = node?.identifier ?? key;
       if (!RegExp(r'^\w+$').hasMatch(name)) continue;
       late String body;
       if (node != null) {
-        final args = node.members.items
+        final fields = node.members.items
             .where((n) => n.isA('PropertyDeclaration') && visible(n))
+            .toList();
+        final links = fields
+            .where(
+              (n) => [
+                ...n.decorators.items,
+                ...n.modifiers.items,
+              ].any((m) => m.getText().trim() == '@Link'),
+            )
+            .toList();
+        final args = fields
             .map((n) => '${n.identifier}: p.data.${n.identifier}')
             .join(', ');
         imports.add(
@@ -38,6 +50,45 @@ void emitBuilders(Map config) {
               : "import { $key as $name } from '${u.id}';",
         );
         body = '  $name({ $args })';
+        if (links.isNotEmpty) {
+          final names = links.map((n) => n.identifier).toSet();
+          final state = <String>[], attach = <String>[], detach = <String>[];
+          for (final link in links) {
+            final field = link.identifier, type = link.type!.getText();
+            final initial = switch (type) {
+              'boolean' => 'false',
+              'string' => "''",
+              _ when type.endsWith('[]') => '[]',
+              _ => '0 as $type',
+            };
+            if (RegExp(r'^[A-Z]\w*$').hasMatch(type)) {
+              imports.add("import { $type } from '${u.id}';");
+            }
+            state.add(
+              "  @State @Watch('changed_$field') $field: $type = $initial;\n"
+              "  changed_$field(): void { this.p.changed('$field', this.$field); }\n"
+              "  private update_$field = (value: ESObject): void => { this.$field = value; };",
+            );
+            attach.add("    this.p.bind('$field', this.update_$field);");
+            detach.add("    this.p.unbind('$field', this.update_$field);");
+          }
+          final bound = fields
+              .map(
+                (n) =>
+                    "${n.identifier}: ${names.contains(n.identifier) ? '\$' : 'this.p.data.'}${n.identifier}",
+              )
+              .join(', ');
+          lines.add(
+            '@Component\nstruct Linked$name {\n  p!: OhosBuilderArgs;\n${state.join('\n')}\n'
+            '  aboutToAppear(): void {\n${attach.join('\n')}\n  }\n'
+            '  aboutToDisappear(): void {\n${detach.join('\n')}\n  }\n'
+            '  build() {\n    $name({ $bound })\n  }\n}',
+          );
+          linkedFields.add(
+            "    case '${u.id}#$key': return ${jsonEncode(names.toList())};",
+          );
+          body = '  Linked$name({ p: p })';
+        }
         components.add('${u.id}#$key');
       } else {
         final variable = s?.declarations.items
@@ -94,8 +145,9 @@ void emitBuilders(Map config) {
     }
     if (lines.isEmpty) continue;
     final code = lines.join('\n\n');
-    if (code.contains('drawChild('))
+    if (code.contains('drawChild(')) {
       imports.add("import { drawChild } from '../ViewChild';");
+    }
     imports.add(
       "import { OhosBuilderArgs${code.contains('OhosViewContent') ? ', OhosViewContent' : ''} } from '../Host';",
     );
@@ -117,13 +169,19 @@ ${dispatch.join('\n')}
 
 export async function buildView(target: Object[], options: Object): Promise<Object> {
   const opts = viewOptions(options);
-  const args = new OhosBuilderArgs(opts);
   if (target[0] === 'host') {
-    return new OhosViewContent(OhosHost.value(target[1] as string) as WrappedBuilder<[OhosBuilderArgs]>, args);
+    return new OhosViewContent(OhosHost.value(target[1] as string) as WrappedBuilder<[OhosBuilderArgs]>, new OhosBuilderArgs(opts));
   }
   const path = target[2] as string[];
   const key = target[1] + '#' + path.join('.');
-  return new OhosViewContent(await sdkBuilder(key), args);
+  return new OhosViewContent(await sdkBuilder(key), new OhosBuilderArgs(opts, linksFor(key)));
+}
+
+function linksFor(key: string): string[] {
+  switch (key) {
+${linkedFields.join('\n')}
+    default: return [];
+  }
 }
 ''');
 }

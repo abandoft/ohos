@@ -99,6 +99,7 @@ extension type Node(JSObject value) implements JSObject {
   external JSArray<Node>? get declarations;
   external JSArray<Node>? get members;
   external JSArray<Node>? get modifiers;
+  external JSArray<Node>? get decorators;
   external JSArray<Node>? get types;
   external JSArray<Node>? get parameters;
   external JSArray<Node>? get typeArguments;

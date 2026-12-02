@@ -44,8 +44,25 @@ export function drawCustomContentDialog(p: OhosBuilderArgs) {
 }
 export const viewCustomContentDialog = wrapBuilder(drawCustomContentDialog);
 
+@Component
+struct LinkedPopoverDialog {
+  p!: OhosBuilderArgs;
+  @State @Watch('changed_visible') visible: boolean = false;
+  changed_visible(): void { this.p.changed('visible', this.visible); }
+  private update_visible = (value: ESObject): void => { this.visible = value; };
+  aboutToAppear(): void {
+    this.p.bind('visible', this.update_visible);
+  }
+  aboutToDisappear(): void {
+    this.p.unbind('visible', this.update_visible);
+  }
+  build() {
+    PopoverDialog({ visible: $visible, popover: this.p.data.popover, targetBuilder: this.p.data.targetBuilder })
+  }
+}
+
 @Builder
 export function drawPopoverDialog(p: OhosBuilderArgs) {
-  PopoverDialog({ visible: p.data.visible, popover: p.data.popover, targetBuilder: p.data.targetBuilder })
+  LinkedPopoverDialog({ p: p })
 }
 export const viewPopoverDialog = wrapBuilder(drawPopoverDialog);
