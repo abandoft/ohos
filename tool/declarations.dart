@@ -63,13 +63,15 @@ Spec typeOf(Unit u, Node? n, {bool input = false, Set<Node> seen = const {}}) {
   if (scalar != null) return scalar;
   Spec nested(Node? inner) => typeOf(u, inner, input: input, seen: seen);
   if (n.isA('ParenthesizedType') ||
-      (n.isA('TypeOperator') && n.operator == kinds['ReadonlyKeyword']))
+      (n.isA('TypeOperator') && n.operator == kinds['ReadonlyKeyword'])) {
     return nested(n.type);
+  }
   if (n.isA('LiteralType')) {
     final v = n.literal;
     if (v.isA('NullKeyword')) return const Spec('Null');
-    if (v.isA('TrueKeyword') || v.isA('FalseKeyword'))
+    if (v.isA('TrueKeyword') || v.isA('FalseKeyword')) {
       return const Spec('bool');
+    }
     return Spec(stringLiteral(v) ? 'String' : 'num');
   }
   if (n.isA('UnionType')) {
@@ -97,8 +99,9 @@ Spec typeOf(Unit u, Node? n, {bool input = false, Set<Node> seen = const {}}) {
     return Spec(_binary[name]!);
   }
   if (name == 'Date') return const Spec('DateTime');
-  if (name == 'Map' || name == 'ReadonlyMap')
+  if (name == 'Map' || name == 'ReadonlyMap') {
     return Spec(input ? 'OhosMap' : 'Map<Object?, Object?>');
+  }
   if (name == 'Set') return const Spec('Set<Object?>');
   if (name == 'Record') return record;
   if (name == 'Function') return function;
@@ -106,15 +109,17 @@ Spec typeOf(Unit u, Node? n, {bool input = false, Set<Node> seen = const {}}) {
   if (m == null) return unknown;
   if (m.raw == 'AudioRendererWriteDataCallback' &&
       input &&
-      m.unit.id == '@ohos.multimedia.audio')
+      m.unit.id == '@ohos.multimedia.audio') {
     return const Spec('OhosSyncCallable');
-  if (m.isA('TypeAliasDeclaration'))
+  }
+  if (m.isA('TypeAliasDeclaration')) {
     return typeOf(
       u,
       m.nodes.first.type,
       input: input,
       seen: {...seen, n, m.nodes.first},
     );
+  }
   if (m.isA('EnumDeclaration')) {
     final values = m.nodes.first.members.items.map(
       (n) => checker.getConstantValue(n)?.dartify(),
@@ -127,8 +132,9 @@ Spec typeOf(Unit u, Node? n, {bool input = false, Set<Node> seen = const {}}) {
           : 'num',
     );
   }
-  if (m.nodes.any((d) => d.members.items.any((x) => x.isA('CallSignature'))))
+  if (m.nodes.any((d) => d.members.items.any((x) => x.isA('CallSignature')))) {
     return function;
+  }
   return Spec(u.link(m, m.name));
 }
 
@@ -155,8 +161,9 @@ bool _completion(String key, Node method, Node parameter) {
   final args = method.parameters.items;
   if (method.type?.isA('VoidKeyword') != true ||
       parameter != args.lastOrNull ||
-      parameter.type?.typeName?.getText().split('.').last != 'AsyncCallback')
+      parameter.type?.typeName?.getText().split('.').last != 'AsyncCallback') {
     return false;
+  }
   final siblings = [
     ...method.parent.members.items,
     ...method.parent.statements.items,
@@ -165,18 +172,21 @@ bool _completion(String key, Node method, Node parameter) {
   if (!RegExp(
         r'^(?:on$|once$|subscribe|register|add.*(?:Observer|Listener|Callback))',
       ).hasMatch(key) &&
-      (namedOff == null || !siblings.any((n) => n.identifier == namedOff)))
+      (namedOff == null || !siblings.any((n) => n.identifier == namedOff))) {
     return true;
+  }
   // Some register/subscribe calls use a one-shot AsyncCallback to return a
   // token. The matching Promise overload distinguishes these from listeners.
   final size = args.length - 1;
   return siblings.any((n) {
-    if (n.identifier != key || n.type?.typeName?.getText() != 'Promise')
+    if (n.identifier != key || n.type?.typeName?.getText() != 'Promise') {
       return false;
+    }
     final other = n.parameters.items;
     if (other.length < size ||
-        other.skip(size).any((p) => p.questionToken == null))
+        other.skip(size).any((p) => p.questionToken == null)) {
       return false;
+    }
     return args
         .take(size)
         .indexed
@@ -235,8 +245,9 @@ bool _completion(String key, Node method, Node parameter) {
     // cancellation. Passing the listener there can remove another caller's events.
     if (u.id == '@hms.core.map.map' &&
         other.parent.identifier == 'MapComponentController' &&
-        removalParams.lastOrNull?.type?.getText() == 'Callback<void>')
+        removalParams.lastOrNull?.type?.getText() == 'Callback<void>') {
       continue;
+    }
     var fields = 0;
     for (final p in removalParams) {
       final i = params.indexWhere(
@@ -325,6 +336,7 @@ void methods(
           parameters.lastOrNull?.type?.typeName?.getText() ==
               'AudioRendererWriteDataCallback';
       final methodName = syncWrite ? '${name}WriteData' : name;
+      final parameterNames = <String, String>{};
       final required = <String>[],
           opts = <String>[],
           values = <String>[],
@@ -341,6 +353,7 @@ void methods(
           names,
         );
         final type = typeOf(u, p.type, input: true).type;
+        parameterNames[p.identifier] = id;
         final value = _inputValue(p.type, id);
         String argument(String expression) =>
             _completion(key, n, p) ? 'ohosCompletion($expression)' : expression;
@@ -377,14 +390,16 @@ void methods(
           : ', ${quote(removal.$1)}, [$sources], ${removal.$3}';
       final args =
           '${op == r'$call' ? '${quote(key)}, ' : ''}[${values.join(', ')}]$registration${t.decoder}';
-      final signature = n
-          .getText()
-          .replaceAll(RegExp(r'/\*[\s\S]*?\*/'), '')
-          .replaceAll(RegExp(r'\s+'), ' ')
-          .replaceFirst(RegExp(r';$'), '')
-          .replaceAll('`', "'");
       out.add(
-        '  /// ArkTS: `$signature`.\n  Future<${t.type}> ${unique(ident(methodName), used)}(${required.join(', ')}) => \$target.$operation<${t.type}>($args);',
+        sdkDoc(
+          n,
+          'Invokes `${constructor ?? (key.isEmpty ? name : key)}` in `${u.id}`.',
+          parameters: parameterNames,
+          signature: _signature(n),
+        ),
+      );
+      out.add(
+        '  Future<${t.type}> ${unique(ident(methodName), used)}(${required.join(', ')}) => \$target.$operation<${t.type}>($args);',
       );
     }
   }
@@ -405,16 +420,26 @@ void property(
   if (n.type == null && init != null) {
     if (init.isA('NumericLiteral')) t = const Spec('num');
     if (init.isA('StringLiteral')) t = const Spec('String');
-    if (init.isA('TrueKeyword') || init.isA('FalseKeyword'))
+    if (init.isA('TrueKeyword') || init.isA('FalseKeyword')) {
       t = const Spec('bool');
+    }
   }
   if (n.questionToken != null) t = t.asNullable();
   final op = n.questionToken != null ? r'$getOptional' : r'$get';
+  final getter = unique(ident(name), used);
   out.add(
-    '  Future<${t.type}> get ${unique(ident(name), used)} => \$target.$op<${t.type}>(${quote(key)}${t.decoder});',
+    sdkDoc(
+      n,
+      'Reads the `$key` property from `${u.id}`.',
+      signature: _signature(n),
+    ),
+  );
+  out.add(
+    '  Future<${t.type}> get $getter => \$target.$op<${t.type}>(${quote(key)}${t.decoder});',
   );
   if (mutable) {
     final input = asValue(typeOf(u, n.type, input: true).type);
+    out.add('  /// Writes [value] to [$getter].');
     out.add(
       '  Future<void> ${unique('set${cap(ident(name))}', used)}(${n.questionToken != null ? nullable(input) : input} value) => \$target.\$set(${quote(key)}, ${_inputValue(n.type, 'value')});',
     );
@@ -439,6 +464,7 @@ void expose(
   if (m != null) {
     if (runtime != null) {
       final type = u.link(m, runtime);
+      out.add(_referenceDoc(m, 'Accesses the SDK members of [$type].'));
       out.add('  $type get ${unique(ident(key), used)} => $type($expr);');
     }
     return;
@@ -452,13 +478,18 @@ void expose(
           (n) => n.isA('VariableDeclaration') || n.isA('PropertyDeclaration'),
         )
         .firstOrNull;
-    if (prop != null)
+    if (prop != null) {
       property(out, u, key, key, prop, used, prop.parent.flags & letFlag != 0);
+    }
   }
 }
 
-String wrap(String name, List<String> lines) =>
-    'extension type const $name(OhosTarget \$target) implements OhosTarget {\n${lines.join('\n')}\n}\n';
+String wrap(String name, List<String> lines, String documentation) =>
+    '$documentation\nextension type const $name._(\n'
+    '  /// The underlying ArkTS value used for SDK calls.\n'
+    '  OhosTarget \$target\n) implements OhosTarget {\n'
+    '  /// Wraps an existing ArkTS value to access it as [$name].\n'
+    '  const $name(OhosTarget \$target) : this._(\$target);\n${lines.join('\n')}\n}\n';
 
 String renderModel(Model m) {
   final u = m.unit,
@@ -466,13 +497,14 @@ String renderModel(Model m) {
       used = {m.name, r'$target', 'fromMap'},
       out = <String>[];
   final members = m.nodes.expand((n) => n.members.items).toList();
+  final doc = modelDoc(m);
   if (m.isA('TypeAliasDeclaration')) {
     final type =
         m.raw == 'AudioRendererWriteDataCallback' &&
             u.id == '@ohos.multimedia.audio'
         ? 'OhosSyncCallable'
         : asValue(typeOf(u, m.nodes.first.type, input: true).type);
-    var body = 'typedef $name = $type;\n';
+    var body = '$doc\ntypedef $name = $type;\n';
     if (m.literals != null) {
       final ids = <String>{};
       final values = m.nodes.first.type!.types.items
@@ -480,10 +512,10 @@ String renderModel(Model m) {
           .toSet();
       final fields = [
         for (final v in values)
-          '  static const ${unique(ident(v.isEmpty ? 'empty' : v), ids)} = ${quote(v)};',
+          '  /// The ArkTS string literal `${quote(v)}`.\n  static const ${unique(ident(v.isEmpty ? 'empty' : v), ids)} = ${quote(v)};',
       ];
       body +=
-          '\nabstract final class ${m.literals} {\n${fields.join('\n')}\n}\n';
+          '\n/// Accepted string literals for [$name].\nabstract final class ${m.literals} {\n${fields.join('\n')}\n}\n';
     }
     return body;
   }
@@ -496,25 +528,27 @@ String renderModel(Model m) {
       final val = checker.getConstantValue(n)?.dartify(),
           id = unique(ident(key), used);
       if (val is String || val is num && val.isFinite) {
+        constants.add(sdkDoc(n, 'The `${m.raw}.$key` SDK value (`$val`).'));
         constants.add(
           '  static const $id = ${val is String ? quote(val) : val};',
         );
         access.add(
-          '  ${val is String ? 'String' : 'num'} get $id => $name.$id;',
+          '  /// The SDK value [$name.$id].\n  ${val is String ? 'String' : 'num'} get $id => $name.$id;',
         );
       } else {
+        access.add(sdkDoc(n, 'Reads `${m.raw}.$key` from the running SDK.'));
         access.add(
           '  Future<Object?> get $id => \$target.\$get<Object?>(${quote(key)});',
         );
       }
     }
-    return 'abstract final class $name {\n${constants.join('\n')}\n}\n\n${wrap(m.statics!, access)}';
+    return '$doc\nabstract final class $name {\n${constants.join('\n')}\n}\n\n${wrap(m.statics!, access, '/// Accesses the values of [$name] through its SDK namespace.')}';
   }
   final isClass = m.isA('ClassDeclaration');
   final statics = <String>[], staticUsed = {r'$target'};
   if (m.nodes.any((n) => n.isA('ModuleDeclaration'))) {
     for (final s in checker.getExportsOfModule(m.symbol).toDart) {
-      if (!{'prototype', 'default'}.contains(s.name))
+      if (!{'prototype', 'default'}.contains(s.name)) {
         expose(
           isClass ? statics : out,
           u,
@@ -523,17 +557,22 @@ String renderModel(Model m) {
           isClass ? staticUsed : used,
           child(s.name),
         );
+      }
     }
-    if (!isClass) return wrap(name, out);
+    if (!isClass) return wrap(name, out, doc);
   }
   if (m.nodes.any((n) => n.isA('StructDeclaration'))) {
     statics.add(
+      '  /// Prepares the `${m.raw}` ArkUI component using the supplied [fields].\n'
       r'  Future<OhosViewContent> buildView([Map<String, Object?> fields = const {}]) => $target.$view(fields);',
     );
     staticUsed.add('buildView');
   } else if (isClass && !m.nodes.any((n) => n.hasModifier('AbstractKeyword'))) {
     final ctors = members.where((n) => n.isA('Constructor'));
     if (ctors.isEmpty) {
+      statics.add(
+        '  /// Creates a native `${m.raw}` instance with its default constructor.',
+      );
       statics.add('  Future<$name> construct() => \$target.\$new<$name>([]);');
     } else {
       methods(
@@ -549,6 +588,7 @@ String renderModel(Model m) {
     }
   }
   out.add(
+    '  /// Creates a local record from [fields], keyed by their ArkTS names.\n'
     '  $name.fromMap(Map<String, Object?> fields) : this(OhosTarget.record(fields));',
   );
   if (m.nodes.any((n) => n.members != null)) {
@@ -585,6 +625,7 @@ String renderModel(Model m) {
     }
     if (isRecord && fields.isNotEmpty) {
       out.add(
+        '  /// Creates a `${m.raw}` record from its named fields for use in SDK calls.\n'
         '  $name.options({${fields.join(', ')}}) : this(OhosTarget.record({${entries.join(', ')}}));',
       );
       used.add('options');
@@ -600,6 +641,7 @@ String renderModel(Model m) {
         (model.isA('ClassDeclaration') || model.isA('InterfaceDeclaration'))) {
       final type = u.link(model, model.name);
       out.add(
+        '  /// Accesses the members inherited from [$type] on this value.\n'
         '  $type get ${unique('as${cap(model.raw)}', used)} => $type(\$target);',
       );
     }
@@ -640,15 +682,19 @@ String renderModel(Model m) {
     } else if (n.isA('IndexSignature')) {
       final t = typeOf(u, n.type);
       dest.add(
+        sdkDoc(n, 'Reads the entry at [index] from this `${m.raw}` value.'),
+      );
+      dest.add(
         '  Future<${t.type}> ${unique('at', names)}(Object index) => \$target.\$get<${t.type}>(index.toString()${t.decoder});',
       );
-      if (!readonly(n))
+      if (!readonly(n)) {
         dest.add(
-          '  Future<void> ${unique('setAt', names)}(Object index, Object? value) => \$target.\$set(index.toString(), value);',
+          '  /// Writes [value] to the entry at [index].\n  Future<void> ${unique('setAt', names)}(Object index, Object? value) => \$target.\$set(index.toString(), value);',
         );
+      }
     } else if (key.isNotEmpty) {
       final getter = items.where((g) => !g.isA('SetAccessor')).firstOrNull;
-      if (getter != null)
+      if (getter != null) {
         property(
           dest,
           u,
@@ -658,15 +704,20 @@ String renderModel(Model m) {
           names,
           !readonly(getter) || items.any((g) => g.isA('SetAccessor')),
         );
+      }
     }
   }
-  return wrap(name, out) + (isClass ? '\n${wrap(m.statics!, statics)}' : '');
+  return wrap(name, out, doc) +
+      (isClass
+          ? '\n${wrap(m.statics!, statics, '/// Accesses the constructor and static members of [$name].')}'
+          : '');
 }
 
 String render(Unit u) {
   final result = u.models.map(renderModel).toList(), entries = u.entries;
-  if (u.source.symbol != null && !u.id.startsWith('@'))
+  if (u.source.symbol != null && !u.id.startsWith('@')) {
     return result.join('\n');
+  }
   final out = <String>[], used = {r'$target', 'OhosExports'};
   var apiType = 'OhosExports', ref = 'OhosTarget.module(${quote(u.id)})';
   final model = modelOf(entries['default']);
@@ -690,18 +741,20 @@ String render(Unit u) {
       continue;
     }
     expose(out, u, key, s, used, child(key));
-    if (builtins.contains('${u.id}#$key'))
+    if (builtins.contains('${u.id}#$key')) {
       out.add(viewMethod(key, used, child(key)));
+    }
   }
   result.addAll([
-    wrap('OhosExports', out),
-    'const exports = OhosExports(OhosTarget.module(${quote(u.id)}));\n',
-    'const api = $apiType($ref);\n',
+    wrap('OhosExports', out, '/// The named SDK exports of `${u.id}`.'),
+    '/// Accesses the named exports of `${u.id}`.\nconst exports = OhosExports(OhosTarget.module(${quote(u.id)}));\n',
+    '/// Entry point for `${u.id}`.\nconst api = $apiType($ref);\n',
   ]);
   return result.join('\n');
 }
 
 String viewMethod(String key, Set<String> used, String target) =>
+    '  /// Prepares the ArkUI `$key` component with constructor arguments and attributes from [options].\n'
     '  Future<OhosViewContent> ${unique('${ident(key)}View', used)}([Map<String, Object?> options = const {}]) => $target.\$view(options);';
 String renderKit(Unit u) {
   final kit = u.id.substring(5),
@@ -731,11 +784,18 @@ String renderKit(Unit u) {
     final m = modelOf(s);
     final expr = 'OhosTarget.module(${quote(origin.id)}, [${quote(bindings)}])';
     if (m != null) {
+      final target = u.link(m, m.name);
       aliases.add(
-        'typedef ${unique(ident(key), u.used)} = ${u.link(m, m.name)};',
+        _referenceDoc(
+          m,
+          'Exports [$target] from `${origin.id}` through `${u.id}`.',
+          '',
+        ),
       );
+      aliases.add('typedef ${unique(ident(key), u.used)} = $target;');
       if (m.runtimeName != null && !typeOnly) {
         final type = u.link(m, m.runtimeName!);
+        lines.add(_referenceDoc(m, 'Accesses [$type] from `${origin.id}`.'));
         lines.add(
           '  $type get ${unique(ident(key), used)} => $type(const $expr);',
         );
@@ -743,13 +803,15 @@ String renderKit(Unit u) {
     } else {
       final n = unalias(s)?.declarations.items.firstOrNull;
       if (n == null ||
-          !(n.isA('FunctionDeclaration') || n.isA('VariableDeclaration')))
+          !(n.isA('FunctionDeclaration') || n.isA('VariableDeclaration'))) {
         throw StateError('Unbound kit export ${u.id}.$key ($bindings)');
+      }
       expose(lines, u, key, s, used, child(key));
     }
-    if (builtins.contains('${origin.id}#$bindings'))
+    if (builtins.contains('${origin.id}#$bindings')) {
       lines.add(viewMethod(key, used, 'const $expr'));
+    }
   }
   kitNames[u] = kitName;
-  return '${aliases.join('\n')}\n\n${wrap('OhosExports', lines)}\nconst $kitName = OhosExports(OhosTarget.module(${quote(u.id)}));\n';
+  return '${aliases.join('\n')}\n\n${wrap('OhosExports', lines, '/// HarmonyOS APIs exported by `${u.id}`.')}\n/// Entry point for `${u.id}`.\nconst $kitName = OhosExports(OhosTarget.module(${quote(u.id)}));\n';
 }

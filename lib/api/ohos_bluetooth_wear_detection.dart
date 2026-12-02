@@ -1,14 +1,38 @@
 // Generated from HarmonyOS 6.0.2 (API 22) SDK declarations. See tool/generate.dart.
+// Public names follow the HarmonyOS SDK declarations.
+// ignore_for_file: non_constant_identifier_names
+
+/// Dart bindings for `@ohos.bluetooth.wearDetection` in HarmonyOS API 22.
+library;
+
 import '../src/bridge.dart';
 
-extension type const OhosWearDetection(OhosTarget $target) implements OhosTarget {
+/// Provides methods to manage the wearing detection function.
+///
+/// Available since API 11.
+///
+/// System capability: `SystemCapability.Communication.Bluetooth.Core`.
+extension type const OhosWearDetection._(
+  /// The underlying ArkTS value used for SDK calls.
+  OhosTarget $target
+) implements OhosTarget {
+  /// Wraps an existing ArkTS value to access it as [OhosWearDetection].
+  const OhosWearDetection(OhosTarget $target) : this._($target);
 
 }
 
-extension type const OhosExports(OhosTarget $target) implements OhosTarget {
+/// The named SDK exports of `@ohos.bluetooth.wearDetection`.
+extension type const OhosExports._(
+  /// The underlying ArkTS value used for SDK calls.
+  OhosTarget $target
+) implements OhosTarget {
+  /// Wraps an existing ArkTS value to access it as [OhosExports].
+  const OhosExports(OhosTarget $target) : this._($target);
 
 }
 
+/// Accesses the named exports of `@ohos.bluetooth.wearDetection`.
 const exports = OhosExports(OhosTarget.module('@ohos.bluetooth.wearDetection'));
 
+/// Entry point for `@ohos.bluetooth.wearDetection`.
 const api = OhosWearDetection(OhosTarget.module('@ohos.bluetooth.wearDetection', ['default']));

@@ -19,13 +19,20 @@ Compiler loadCompiler(String path) {
 }
 
 extension type Compiler(JSObject value) implements JSObject {
-  external JSObject get SyntaxKind;
-  external JSObject get ScriptKind;
-  external JSObject get ScriptTarget;
-  external JSObject get ModuleKind;
-  external JSObject get SymbolFlags;
-  external JSObject get NodeFlags;
-  external JSObject get Extension;
+  @JS('SyntaxKind')
+  external JSObject get syntaxKind;
+  @JS('ScriptKind')
+  external JSObject get scriptKind;
+  @JS('ScriptTarget')
+  external JSObject get scriptTarget;
+  @JS('ModuleKind')
+  external JSObject get moduleKind;
+  @JS('SymbolFlags')
+  external JSObject get symbolFlags;
+  @JS('NodeFlags')
+  external JSObject get nodeFlags;
+  @JS('Extension')
+  external JSObject get extensions;
   external Sys get sys;
   external JSObject createCompilerHost(JSObject options, bool parents);
   external Node createSourceFile(
@@ -41,6 +48,7 @@ extension type Compiler(JSObject value) implements JSObject {
     JSObject host,
   );
   external JSArray<Node> getJSDocTags(Node n);
+  external String? getTextOfJSDocComment(JSAny? comment);
   external String flattenDiagnosticMessageText(JSAny message, String separator);
   external String escapeLeadingUnderscores(String text);
 }
@@ -92,6 +100,9 @@ extension type Node(JSObject value) implements JSObject {
   external Node get elementType;
   external Node get parent;
   external Node get tagName;
+  external JSAny? get comment;
+  external JSArray<Node>? get jsDoc;
+  external JSArray<Node>? get tags;
   external Node get declarationList;
   external Node? get questionToken;
   external Node? get dotDotDotToken;

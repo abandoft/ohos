@@ -80,8 +80,9 @@ Future<void> generateArkts(
   for (final f in filesIn(js).where((f) => _suffix.hasMatch(f.path))) {
     final rel = portable(p.relative(f.path, from: js.path));
     final copy = File(p.join(sdk.path, 'openharmony', 'ets', 'api', rel));
-    if (copy.existsSync() && copy.readAsStringSync() == f.readAsStringSync())
+    if (copy.existsSync() && copy.readAsStringSync() == f.readAsStringSync()) {
       continue;
+    }
     final name = rel.replaceFirst(_suffix, '');
     add(f, 'js_$name', 'js/$name', 'globals');
   }

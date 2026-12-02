@@ -97,4 +97,5 @@ export '../kits/wallet_kit.dart' show walletKit;
 export '../kits/wear_engine.dart' show wearEngine;
 export '../kits/weather_service_kit.dart' show weatherServiceKit;
 
+/// HarmonyOS API level used to generate these bindings.
 const ohosApiVersion = 22;

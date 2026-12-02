@@ -4,7 +4,9 @@ import 'dart:js_interop';
 import 'dart:js_interop_unsafe';
 import 'package:path/path.dart' as p;
 import 'sdk_compiler.dart';
+import 'sdk_docs.dart';
 part 'declarations.dart';
+part 'arkts_docs.dart';
 part 'arkui_builders.dart';
 
 late Compiler ts;
@@ -42,8 +44,9 @@ class Unit {
   late final entries = _entries();
   Map<String, Sym?> _entries() {
     final s = source.symbol;
-    if (s != null)
+    if (s != null) {
       return {for (final e in checker.getExportsOfModule(s).toDart) e.name: e};
+    }
     return {
       for (final n in source.statements.items.where(visible))
         for (final d
@@ -150,11 +153,11 @@ void write(String path, String body) =>
     ts.sys.writeFile('$outputRoot/$path', body);
 
 Program loadProgram() {
-  final target = ts.ScriptTarget.code('ESNext');
+  final target = ts.scriptTarget.code('ESNext');
   final options =
       {
             'target': target,
-            'module': ts.ModuleKind.code('ESNext'),
+            'module': ts.moduleKind.code('ESNext'),
             'allowNonTsExtensions': true,
             'skipLibCheck': true,
           }.jsify()
@@ -164,8 +167,9 @@ Program loadProgram() {
   host['getSourceFile'] =
       ((JSString file, JSAny? version, JSAny? onError, JSAny? fresh) {
         final path = file.toDart;
-        if (!path.endsWith('.d.ets'))
+        if (!path.endsWith('.d.ets')) {
           return original.callAsFunction(host, file, version, onError, fresh);
+        }
         // Declaration files can contain source-only annotation and default syntax.
         final text = ts.sys
             .readFile(path)
@@ -182,7 +186,7 @@ Program loadProgram() {
           text,
           target,
           true,
-          ts.ScriptKind.code('ETS'),
+          ts.scriptKind.code('ETS'),
         );
       }).toJS;
   host['resolveModuleNames'] = ((JSArray<JSString> names, JSString from) {
@@ -202,9 +206,11 @@ Program loadProgram() {
           if (file == null) return null;
           return {
             'resolvedFileName': file,
-            'extension': ts.Extension.getProperty<JSString>(
-              (file.endsWith('.ets') ? 'Dets' : 'Dts').toJS,
-            ).toDart,
+            'extension': ts.extensions
+                .getProperty<JSString>(
+                  (file.endsWith('.ets') ? 'Dets' : 'Dts').toJS,
+                )
+                .toDart,
           }.jsify();
         })
         .toList()
@@ -226,8 +232,9 @@ void collect(Unit unit, List<Node> nodes) {
       'StructDeclaration',
       'EnumDeclaration',
       'TypeAliasDeclaration',
-    ].any(n.isA))
+    ].any(n.isA)) {
       continue;
+    }
     final s = symbolOf(n.name);
     if (s == null) continue;
     final model = symbols.putIfAbsent(s, () {
@@ -237,8 +244,9 @@ void collect(Unit unit, List<Node> nodes) {
     });
     model.nodes.add(n);
     final body = n.body;
-    if (n.isA('ModuleDeclaration') && body != null)
+    if (n.isA('ModuleDeclaration') && body != null) {
       collect(unit, body.statements?.toDart ?? [body]);
+    }
   }
 }
 
@@ -250,16 +258,17 @@ void main() {
   const syntax =
       'PrivateKeyword ProtectedKeyword ModuleDeclaration ClassDeclaration InterfaceDeclaration StructDeclaration EnumDeclaration TypeAliasDeclaration UnionType LiteralType StringLiteral NoSubstitutionTemplateLiteral NumberKeyword StringKeyword BooleanKeyword BigIntKeyword VoidKeyword UndefinedKeyword NullKeyword AnyKeyword UnknownKeyword ObjectKeyword NeverKeyword ParenthesizedType TrueKeyword FalseKeyword ArrayType TupleType FunctionType ConstructorType TypeLiteral MappedType TypeOperator ReadonlyKeyword TypeReference CallSignature ConstructSignature IndexSignature MethodSignature MethodDeclaration Constructor PropertySignature PropertyDeclaration SetAccessor GetAccessor StaticKeyword AbstractKeyword VariableDeclaration FunctionDeclaration NumericLiteral ImportDeclaration VariableStatement ComputedPropertyName PropertyAccessExpression ElementAccessExpression';
   for (final name in syntax.split(' ')) {
-    kinds[name] = ts.SyntaxKind.code(name);
+    kinds[name] = ts.syntaxKind.code(name);
   }
-  aliasFlag = ts.SymbolFlags.code('Alias');
-  valueFlag = ts.SymbolFlags.code('Value');
-  letFlag = ts.NodeFlags.code('Let');
+  aliasFlag = ts.symbolFlags.code('Alias');
+  valueFlag = ts.symbolFlags.code('Value');
+  letFlag = ts.nodeFlags.code('Let');
   final outputs = <String>{};
   for (final info in plan['units']) {
     final unit = Unit(info);
-    if (!outputs.add(unit.output))
+    if (!outputs.add(unit.output)) {
       throw StateError('Conflicting Dart filename ${unit.output}');
+    }
     units[unit.file] = unit;
     if (unit.id.startsWith('@')) importable[unit.id] = unit;
   }
@@ -280,10 +289,12 @@ void main() {
     for (final m in u.models) {
       if (m.nodes.any(
         (n) => n.isA('ClassDeclaration') || n.isA('StructDeclaration'),
-      ))
+      )) {
         m.kind = kinds['ClassDeclaration']!;
-      if (m.isA('ClassDeclaration'))
+      }
+      if (m.isA('ClassDeclaration')) {
         m.statics = unique('${m.name}Class', u.used);
+      }
       final type = m.nodes.first.type;
       if (m.isA('TypeAliasDeclaration') &&
           type?.isA('UnionType') == true &&
@@ -292,8 +303,9 @@ void main() {
           )) {
         m.literals = unique('${m.name}Values', u.used);
       }
-      if (m.isA('EnumDeclaration'))
+      if (m.isA('EnumDeclaration')) {
         m.statics = unique('${m.name}Values', u.used);
+      }
     }
   }
   emitBuilders(plan['components']);
@@ -302,19 +314,26 @@ void main() {
   final loaders = <String>[], kits = <String>[], globals = <String>[];
   for (final u in units.values) {
     final body = u.kit == null ? render(u) : renderKit(u);
+    final code = body.replaceAll(RegExp(r'^[ \t]*///.*$', multiLine: true), '');
     final imports = [
       if (u.typedData &&
-          RegExp(r'\b(?:ByteBuffer|ByteData|[A-Z]\w*List)\b').hasMatch(body))
+          RegExp(r'\b(?:ByteBuffer|ByteData|[A-Z]\w*List)\b').hasMatch(code))
         "import 'dart:typed_data';",
       if (RegExp(
         r'\b(?:OhosTarget|OhosMap|OhosCallable|OhosViewContent|ohosUndefined)\b',
-      ).hasMatch(body))
+      ).hasMatch(code))
         "import '../src/bridge.dart';",
       for (final e in u.imports.entries)
-        if (RegExp('\\b${e.value}\\.').hasMatch(body))
+        if (RegExp('\\b${e.value}\\.').hasMatch(code))
           'import ${quote(p.posix.relative(e.key.output, from: p.posix.dirname(u.output)))} as ${e.value};',
     ];
-    write('lib/${u.output}', '$prefix${imports.join('\n')}\n\n$body');
+    final library =
+        '$prefix'
+        '// Public names follow the HarmonyOS SDK declarations.\n'
+        '// ignore_for_file: non_constant_identifier_names${u.kit == null ? '' : ', camel_case_types'}\n\n'
+        '/// Dart bindings for `${u.id}` in HarmonyOS API 22.\nlibrary;\n\n'
+        '${imports.join('\n')}\n\n$body';
+    write('lib/${u.output}', '${library.trimRight()}\n');
     if (u.kit != null) {
       final bindings = <String>[];
       for (final entry in u.kit!.entries) {
@@ -345,7 +364,7 @@ void main() {
         kitNames.entries
             .map((e) => "export '../${e.key.output}' show ${e.value};")
             .join('\n') +
-        '\n\nconst ohosApiVersion = 22;\n',
+        '\n\n/// HarmonyOS API level used to generate these bindings.\nconst ohosApiVersion = 22;\n',
   );
   write(
     'ohos/src/main/ets/Modules.ets',
