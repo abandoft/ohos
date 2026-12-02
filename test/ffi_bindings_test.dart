@@ -18,6 +18,8 @@ class _FutureClock extends arm32.OhosNativeBindings {
   _FutureClock() : super.fromLookup(DynamicLibrary.process().lookup);
 
   @override
+  // The overridden binding uses the C symbol name.
+  // ignore: non_constant_identifier_names
   int clock_gettime(int id, Pointer<arm32.timespec> value) {
     value.ref.tv_secField = 2200000000;
     value.ref.tv_nsecField = 123000000;

@@ -1,4 +1,8 @@
 // Generated from the API 22 public target libraries.
+/// Shared libraries and symbol aliases for the x64 ABI.
+library;
+
+/// Maps exported C symbols to the SDK shared library that provides them.
 const nativeLibraries = <String, String>{
   'ArkWeb_HttpBodyStream': 'libohweb.so',
   'ArkWeb_HttpBodyStreamAsyncReadCallback': 'libohweb.so',
@@ -11063,6 +11067,7 @@ const nativeLibraries = <String, String>{
   'zlibVersion': 'libz.so',
 };
 
+/// Maps C declarations to the linker symbol used on x64.
 const nativeAliases = <String, String>{
   '__open64_real': 'open64',
   '__open_real': 'open',

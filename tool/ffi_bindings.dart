@@ -12,6 +12,7 @@ import 'package:ffigen/src/code_generator.dart'
         Typealias,
         FunctionType;
 import 'package:ffigen/src/header_parser/parser.dart' as parser;
+import 'native_docs.dart';
 
 // GL, GLES and the C library headers reuse typedef names. ffigen assigns
 // suffixes in visitation order. Use Clang's stable declaration identity to
@@ -21,6 +22,8 @@ void emitBindings(
   Map<String, String> aliases,
   Map<String, String> variadic,
   Set<String> missing,
+  Map<String, String> libraries,
+  String abi,
 ) {
   final config = YamlConfig.fromFile(File(configPath));
   parser.initParser(config);
@@ -57,8 +60,9 @@ void emitBindings(
   for (final entry in groups.entries.where((e) => e.value.length > 1)) {
     final group = entry.value;
     group.sort((a, b) {
-      if ((a is LookUpBinding) != (b is LookUpBinding))
+      if ((a is LookUpBinding) != (b is LookUpBinding)) {
         return a is LookUpBinding ? -1 : 1;
+      }
       final byUsr = identity(a).compareTo(identity(b));
       if (byUsr != 0) return byUsr;
       return a.runtimeType.toString().compareTo(b.runtimeType.toString());
@@ -77,14 +81,6 @@ void emitBindings(
   final noExtras = RegExp(
     r"(late final _\w+NoArgsPtr\s*=\s*_lookup<[^;]*?)\)>>(\('\w+'\);)",
   );
-  final typed = source.replaceAllMapped(
-    noExtras,
-    (m) => "${m[1]}, ffi.VarArgs<()>)>>${m[2]}",
-  );
-  final nativeSource = typed.replaceAllMapped(
-    RegExp(r"'(\w+)'\)"),
-    (m) => "'${aliases[m[1]] ?? m[1]}')",
-  );
   final members = StringBuffer();
   if (missing.isNotEmpty) {
     // These API 22 arm32 stubs omit two assembler labels used by the headers.
@@ -92,11 +88,13 @@ void emitBindings(
     // the exported time64 calls so the caller's structure layout is honored.
     if (missing.contains('wait3')) {
       members.writeln(
-        'int wait3(ffi.Pointer<ffi.Int> status, int options, ffi.Pointer<rusage> usage) => wait4(-1, status, options, usage);',
+        '  /// Waits for any child process and writes its status and resource usage.\n'
+        '  int wait3(ffi.Pointer<ffi.Int> status, int options, ffi.Pointer<rusage> usage) => wait4(-1, status, options, usage);',
       );
     }
     if (missing.contains('ftime')) {
       members.writeln('''
+  /// Writes the current time in seconds and milliseconds to [output].
   int ftime(ffi.Pointer<timeb> output) {
     const clockRealtime = 0;
     final now = malloc(ffi.sizeOf<timespec>()).cast<timespec>();
@@ -130,18 +128,36 @@ void emitBindings(
     );
   }
   final declaration = RegExp(r'class OhosNativeBindings\s*\{');
-  if (declaration.allMatches(nativeSource).length != 1)
-    throw StateError('Unexpected ffigen wrapper');
-  final bindingsSource = nativeSource.replaceFirstMapped(
-    declaration,
-    (m) => '${m[0]}\n$members',
-  );
+  final bindingsSource = rewriteFfiCode(source, (code) {
+    if (declaration.allMatches(code).length != 1) {
+      throw StateError('Unexpected ffigen wrapper');
+    }
+    final checked = code.replaceFirst(
+      '// ignore_for_file: type=lint',
+      '// Names match C functions, types, constants and fields in the SDK.\n'
+          '// ignore_for_file: camel_case_types, non_constant_identifier_names',
+    );
+    final typed = checked
+        .replaceAllMapped(noExtras, (m) => "${m[1]}, ffi.VarArgs<()>)>>${m[2]}")
+        .replaceAllMapped(
+          RegExp(r'(if \(this == [\w$]+\)) (return "[^"\n]+";)'),
+          (m) => '${m[1]} { ${m[2]} }',
+        );
+    final names = typed.replaceAllMapped(
+      RegExp(r"'(\w+)'\)"),
+      (m) => "'${aliases[m[1]] ?? m[1]}')",
+    );
+    return mergeDuplicateAliases(
+      names,
+    ).replaceFirstMapped(declaration, (m) => '${m[0]}\n$members');
+  });
   final formatter = DartFormatter(
     languageVersion: DartFormatter.latestShortStyleLanguageVersion,
   );
+  final formatted = formatter.format(bindingsSource);
   File.fromUri(
     config.output,
-  ).writeAsStringSync(formatter.format(mergeDuplicateAliases(bindingsSource)));
+  ).writeAsStringSync(documentNative(formatted, bindings, libraries, abi));
 }
 
 // Identical typedefs can be encountered in multiple translation units of a

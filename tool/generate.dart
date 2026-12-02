@@ -26,8 +26,9 @@ Future<void> main(List<String> args) async {
   final path =
       directories.firstOrNull ?? Platform.environment['DEVECO_SDK_HOME'] ?? '.';
   var sdk = Directory(p.normalize(p.absolute(path)));
-  if (!File(p.join(sdk.path, 'sdk-pkg.json')).existsSync())
+  if (!File(p.join(sdk.path, 'sdk-pkg.json')).existsSync()) {
     sdk = Directory(p.join(sdk.path, 'default'));
+  }
   if (!File(p.join(sdk.path, 'sdk-pkg.json')).existsSync() ||
       readJson(
             p.join(sdk.path, 'sdk-pkg.json'),

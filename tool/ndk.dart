@@ -88,8 +88,9 @@ Future<void> generateNative(
     for (final f in allHeaders[root]!) {
       final rel = p.relative(f.path, from: p.join(root, 'include'));
       final parts = p.split(rel);
-      if (parts.length > 1 && i == 0 && !platformDirs.contains(parts.first))
+      if (parts.length > 1 && i == 0 && !platformDirs.contains(parts.first)) {
         continue;
+      }
       if (parts.contains('cpp') || parts.contains('tee')) continue;
       final dest = p.join(overlays[i], rel);
       final source = utf8
@@ -138,8 +139,9 @@ Future<void> generateNative(
     p.join(roots.first, 'include', triple, 'bits', 'alltypes.h'),
   ).readAsStringSync();
   final timespec = RegExp(r'struct timespec \{[^}]+};');
-  if (timespec.allMatches(layout).length != 1)
+  if (timespec.allMatches(layout).length != 1) {
     throw StateError('Unexpected musl timespec declaration');
+  }
   final padding = abi == 'arm32' ? ' int padding;' : '';
   writeText(
     p.join(overlays.first, 'bits', 'alltypes.h'),
@@ -269,15 +271,18 @@ Future<void> generateNative(
       for (final kind in ['structs', 'unions'])
         kind: {'member-rename': fields, 'rename': rename},
       'enums': {'rename': rename},
-      'comments': false,
+      'comments': {'style': 'doxygen', 'length': 'full'},
       'sort': true,
       'silence-enum-warning': true,
       'preamble':
-          '// Generated from the HarmonyOS 6.0.2 SDK. See tool/generate.dart.',
+          '// Generated from the HarmonyOS 6.0.2 SDK. See tool/generate.dart.\n'
+          '/// HarmonyOS API 22 native C functions, types and constants for $abi.\nlibrary;',
     }),
   );
   // ffigen keeps parser state per isolate. Start each ABI with a fresh parser.
-  await Isolate.run(() => emitBindings(configPath, aliases, variadic, missing));
+  await Isolate.run(
+    () => emitBindings(configPath, aliases, variadic, missing, libraries, abi),
+  );
 
   final out = p.join(staged.path, 'lib', 'native', abi);
   final bindings = File(generated).readAsStringSync();
@@ -286,11 +291,16 @@ Future<void> generateNative(
     p.join(out, 'libraries.dart'),
     [
       '// Generated from the API 22 public target libraries.',
+      '/// Shared libraries and symbol aliases for the $abi ABI.',
+      'library;',
+      '',
+      '/// Maps exported C symbols to the SDK shared library that provides them.',
       'const nativeLibraries = <String, String>{',
       for (final name in libraries.keys.toList()..sort())
         "  '$name': '${libraries[name]}',",
       '};',
       '',
+      '/// Maps C declarations to the linker symbol used on $abi.',
       'const nativeAliases = <String, String>{',
       for (final name in aliases.keys.toList()..sort())
         "  '$name': '${aliases[name]}',",
@@ -298,9 +308,13 @@ Future<void> generateNative(
       '',
     ].join('\n'),
   );
+  final code = bindings.replaceAll(
+    RegExp(r'^[ \t]*///.*$', multiLine: true),
+    '',
+  );
   final typed = RegExp(
     r"'(\w+)'\)",
-  ).allMatches(bindings).map((m) => m[1]!).where(libraries.containsKey).toSet();
+  ).allMatches(code).map((m) => m[1]!).where(libraries.containsKey).toSet();
   stdout.writeln(
     '$abi: ${sources.length} headers, ${libraries.values.toSet().length} shared libraries, '
     '${typed.length} typed symbols, ${libraries.length} exported symbol names, ${variadic.length} variadic functions',
@@ -310,10 +324,11 @@ Future<void> generateNative(
 List<Object> _varArgs(String name) {
   // POSIX open/openat accept mode_t when creating a file. An unused mode
   // argument is permitted when the flags do not request creation.
-  if ({'open', 'openat', 'open64', 'openat64'}.contains(name))
+  if ({'open', 'openat', 'open64', 'openat64'}.contains(name)) {
     return [
       ['unsigned int'],
     ];
+  }
   Map<String, Object> variant(String suffix, List<String> types) => {
     'postfix': suffix,
     'types': types,
@@ -364,26 +379,29 @@ String _asC(String relative, String source) {
       r'typedef struct HiTraceId \{.*?} HiTraceId;',
       dotAll: true,
     );
-    if (id.allMatches(source).length != 1)
+    if (id.allMatches(source).length != 1) {
       throw StateError('Unexpected HiTraceId declaration');
+    }
     source = source.replaceFirst(
       id,
       'typedef struct HiTraceId { uint64_t word0; uint64_t word1; } HiTraceId;',
     );
   }
-  if (name == 'avcodec_audio_channel_layout.h')
+  if (name == 'avcodec_audio_channel_layout.h') {
     source = source.replaceAll('AudioChannelSet::', '');
+  }
   if (name == 'oh_cloud_disk_manager.h') {
     source = source.replaceAllMapped(
       RegExp(r'(\b\w+)\{[^{};\n]*\};'),
       (m) => '${m[1]};',
     );
   }
-  if (name == 'image_source_mdk.h')
+  if (name == 'image_source_mdk.h') {
     source = source.replaceAll(
       RegExp(r'(?<=\w)\s*=\s*(?:nullptr|-?\d+)\s*;'),
       ';',
     );
+  }
   if ({'xeg_vulkan_rt_visible_mask.h', 'xeg_vulkan_rtgi.h'}.contains(name)) {
     source = source.replaceAllMapped(
       RegExp(r'(\b\w+\s+\w+)\s*=\s*[^;\n]+;'),

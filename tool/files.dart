@@ -65,8 +65,9 @@ void finishOutputs(
     final destination = File(p.join(package.path, relative));
     if (destination.existsSync() &&
         destination.lengthSync() == file.lengthSync() &&
-        destination.readAsStringSync() == file.readAsStringSync())
+        destination.readAsStringSync() == file.readAsStringSync()) {
       continue;
+    }
     if (check) throw StateError('Outdated or missing binding: $relative');
     destination.parent.createSync(recursive: true);
     final temp = destination.parent.createTempSync('.ohos-');
