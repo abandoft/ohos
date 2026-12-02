@@ -88,14 +88,14 @@ Future<OhosPageCloseReason> showNativeMessage(String message) async {
 
 ## 调用原生 C 接口
 
-在 arm64 设备上，导入 `native/arm64.dart` 即可直接调用鸿蒙 C 接口。下面的函数读取设备的 SDK API 级别。
+导入 `package:ohos/native.dart` 即可在 arm32、arm64 和 x64 上调用通用的 C 接口。下面的函数读取设备的 SDK API 级别。
 
 ```dart
-import 'package:ohos/native/arm64.dart';
+import 'package:ohos/native.dart';
 
 int nativeSdkVersion() => ohosNative.OH_GetSdkApiVersion();
 ```
 
-32 位 ARM 使用 `package:ohos/native/arm32.dart`，x64 使用 `package:ohos/native/x64.dart`。
+使用 `struct stat` 等布局随架构变化的类型，或需要调用架构专属函数时，请按目标架构导入 `package:ohos/native/arm32.dart`、`package:ohos/native/arm64.dart` 或 `package:ohos/native/x64.dart`。这些入口也包含通用接口。
 
 对于 C 可变参数函数，请选择与实参类型匹配的方法。例如，`OH_LOG_PrintWithInt` 接受一个整数格式参数。多参数格式可通过 `OH_LOG_PrintAddress<T>()` 和 Dart FFI 的 `VarArgs` 声明。

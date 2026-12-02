@@ -88,14 +88,14 @@ To close the page from code, keep the `page` returned by `openPage()` and call `
 
 ## Call native C APIs
 
-On arm64, import `native/arm64.dart` to call HarmonyOS C functions directly. This example reads the device’s SDK API level.
+Import `package:ohos/native.dart` to call C functions shared by arm32, arm64, and x64. This example reads the device’s SDK API level.
 
 ```dart
-import 'package:ohos/native/arm64.dart';
+import 'package:ohos/native.dart';
 
 int nativeSdkVersion() => ohosNative.OH_GetSdkApiVersion();
 ```
 
-For 32-bit ARM, use `package:ohos/native/arm32.dart`. For x64, use `package:ohos/native/x64.dart`.
+For types whose layout varies by architecture, such as `struct stat`, or for architecture-specific functions, import `package:ohos/native/arm32.dart`, `package:ohos/native/arm64.dart`, or `package:ohos/native/x64.dart` for your target. These libraries also expose the shared APIs.
 
 For C variadic functions, choose a method that matches the argument types. For example, `OH_LOG_PrintWithInt` takes one integer format argument. For formats with multiple arguments, use `OH_LOG_PrintAddress<T>()` with a Dart FFI `VarArgs` signature.
