@@ -1,0 +1,15 @@
+{
+  "sdk": "6.0.2.130",
+  "apiVersion": 22,
+  "declarationFiles": 1073,
+  "kits": 97,
+  "runtimeModules": 641,
+  "componentBuilders": 81,
+  "builtinBuilders": 105,
+  "signatures": 16377,
+  "properties": 15010,
+  "enumMembers": 9658,
+  "kitExports": 1491,
+  "unboundKitExports": [],
+  "syntaxErrors": []
+}
