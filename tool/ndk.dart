@@ -6,15 +6,28 @@ import 'package:path/path.dart' as p;
 
 import 'files.dart';
 import 'ffi_bindings.dart' show emitBindings;
+import 'shared_bindings.dart';
 
-const _architectures = {'arm64': 'aarch64', 'arm32': 'arm', 'x64': 'x86_64'};
+const _architectures = {'arm32': 'arm', 'arm64': 'aarch64', 'x64': 'x86_64'};
 
 /// Generate against the target SDK's public headers and ELF stubs on the host.
 Future<void> generateNative(
   Directory sdk,
-  String abi,
   Directory temp,
   Directory staged,
+) async {
+  final targets = <String, NativeTarget>{};
+  for (final abi in _architectures.keys) {
+    final targetDir = Directory(p.join(temp.path, abi))..createSync();
+    targets[abi] = await _generateTarget(sdk, abi, targetDir);
+  }
+  writeNativeBindings(staged, targets);
+}
+
+Future<NativeTarget> _generateTarget(
+  Directory sdk,
+  String abi,
+  Directory temp,
 ) async {
   final triple = '${_architectures[abi]!}-linux-ohos';
   final llvm = p.join(sdk.path, 'openharmony', 'native', 'llvm');
@@ -281,34 +294,10 @@ Future<void> generateNative(
   );
   // ffigen keeps parser state per isolate. Start each ABI with a fresh parser.
   await Isolate.run(
-    () => emitBindings(configPath, aliases, variadic, missing, libraries, abi),
+    () => emitBindings(configPath, aliases, variadic, missing, libraries),
   );
-
-  final out = p.join(staged.path, 'lib', 'native', abi);
-  final bindings = File(generated).readAsStringSync();
-  writeText(p.join(out, 'bindings.dart'), bindings);
-  writeText(
-    p.join(out, 'libraries.dart'),
-    [
-      '// Generated from the API 22 public target libraries.',
-      '/// Shared libraries and symbol aliases for the $abi ABI.',
-      'library;',
-      '',
-      '/// Maps exported C symbols to the SDK shared library that provides them.',
-      'const nativeLibraries = <String, String>{',
-      for (final name in libraries.keys.toList()..sort())
-        "  '$name': '${libraries[name]}',",
-      '};',
-      '',
-      '/// Maps C declarations to the linker symbol used on $abi.',
-      'const nativeAliases = <String, String>{',
-      for (final name in aliases.keys.toList()..sort())
-        "  '$name': '${aliases[name]}',",
-      '};',
-      '',
-    ].join('\n'),
-  );
-  final code = bindings.replaceAll(
+  final bindings = File(generated);
+  final code = bindings.readAsStringSync().replaceAll(
     RegExp(r'^[ \t]*///.*$', multiLine: true),
     '',
   );
@@ -319,6 +308,7 @@ Future<void> generateNative(
     '$abi: ${sources.length} headers, ${libraries.values.toSet().length} shared libraries, '
     '${typed.length} typed symbols, ${libraries.length} exported symbol names, ${variadic.length} variadic functions',
   );
+  return (bindings: bindings, libraries: libraries, aliases: aliases);
 }
 
 List<Object> _varArgs(String name) {

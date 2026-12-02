@@ -112,7 +112,6 @@ String documentNative(
   String source,
   List<ffi.Binding> bindings,
   Map<String, String> libraries,
-  String abi,
 ) {
   final unit = parseString(content: source).unit;
   final byName = {for (final b in bindings) b.name: b};
@@ -261,7 +260,7 @@ String documentNative(
           node,
           kind == 'opaque'
               ? 'Opaque C type `${b?.originalName ?? name}`. Use a pointer to refer to it.'
-              : 'Native $abi layout of the C ${kind ?? 'type'} `${b?.originalName ?? name}`.',
+              : 'Native layout of the C ${kind ?? 'type'} `${b?.originalName ?? name}`.',
         );
         final body = node.body as BlockClassBody;
         if (b is ffi.Compound &&

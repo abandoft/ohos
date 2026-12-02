@@ -1,19 +1,19 @@
 /// HarmonyOS API 22 native C ABI for x64.
 library;
 
-import 'dart:ffi';
+import 'dart:ffi' as ffi;
 
-import 'library.dart';
-import 'x64/bindings.dart';
-import 'x64/libraries.dart';
+import '../native.dart' as shared show OhosNativeBindings;
+import '../native.dart' hide OhosNativeBindings, lookupOhosSymbol, ohosNative;
+import '../src/native/symbol_resolver.dart';
 
-export 'x64/bindings.dart';
+export '../native.dart' hide OhosNativeBindings, lookupOhosSymbol, ohosNative;
 
-final _library = OhosNativeLibrary('x64', nativeLibraries, nativeAliases);
+part '../src/native/x64_bindings.dart';
 
 /// Looks up a symbol in the SDK library that exports it on HarmonyOS.
-Pointer<T> lookupOhosSymbol<T extends NativeType>(String name) =>
-    _library.lookup<T>(name);
+ffi.Pointer<T> lookupOhosSymbol<T extends ffi.NativeType>(String name) =>
+    NativeSymbolResolver.x64.lookup<T>(name);
 
 /// Opens the owning library lazily on first use of each API.
 final ohosNative = OhosNativeBindings.fromLookup(lookupOhosSymbol);

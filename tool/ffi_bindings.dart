@@ -23,7 +23,6 @@ void emitBindings(
   Map<String, String> variadic,
   Set<String> missing,
   Map<String, String> libraries,
-  String abi,
 ) {
   final config = YamlConfig.fromFile(File(configPath));
   parser.initParser(config);
@@ -157,7 +156,7 @@ void emitBindings(
   final formatted = formatter.format(bindingsSource);
   File.fromUri(
     config.output,
-  ).writeAsStringSync(documentNative(formatted, bindings, libraries, abi));
+  ).writeAsStringSync(documentNative(formatted, bindings, libraries));
 }
 
 // Identical typedefs can be encountered in multiple translation units of a
