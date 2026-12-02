@@ -1,3 +1,10 @@
+## 1.1.0
+
+- Open prepared ArkUI content as a native page and observe when it closes.
+- Read and update two-way ArkUI fields declared with `@Link`.
+- Check whether the device supports a system capability with `ohosCanIUse`.
+- `withOhosAbility` fails if the UIAbility detaches from the Flutter engine.
+
 ## 1.0.0
 
 - Added Dart access to HarmonyOS 6.0.2 system capabilities.

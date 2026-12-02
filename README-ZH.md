@@ -6,7 +6,9 @@
 
 ## 使用 HarmonyOS 能力
 
-导入 `package:ohos/ohos.dart` 即可访问全部 97 个 Kit，以下是两个案例。
+导入 `package:ohos/ohos.dart` 即可访问全部 97 个 Kit。以下是两个案例。
+
+> 要检查当前设备是否支持公共事件，可以调用 `await ohosCanIUse('SystemCapability.Notification.CommonEvent')`。
 
 ### 读取设备信息
 
@@ -56,6 +58,33 @@ Widget nativeText(OhosViewContent content) => SizedBox(
   ),
 );
 ```
+
+## 打开原生页面
+
+给 Flutter 按钮设置 `onPressed: () => showNativeMessage('你好')`。点按按钮会打开一个显示“你好”的 ArkUI 页面，用户可以通过系统返回手势或返回键关闭页面。
+
+```dart
+import 'package:ohos/globals/text.dart' as ark_text;
+import 'package:ohos/ohos.dart';
+
+Future<OhosPageCloseReason> showNativeMessage(String message) async {
+  final content = await ark_text.api.TextView({
+    'args': [message],
+    'attributes': {'padding': [48]},
+  });
+  try {
+    final page = await content.openPage();
+    return await page.closed;
+  } finally {
+    await content.dispose();
+  }
+}
+```
+
+要从代码关闭页面，保存 `openPage()` 返回的 `page`，在需要时调用 `await page.close()`。示例通过 `await page.closed` 等待页面关闭，再释放组件。返回值表示关闭原因。
+
+- `OhosPageCloseReason.closed` 表示用户返回或应用关闭了页面。
+- `OhosPageCloseReason.detached` 表示当前 UIAbility 已与 Flutter 引擎分离。
 
 ## 调用原生 C 接口
 

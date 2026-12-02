@@ -1,6 +1,6 @@
 name: ohos
 description: Dart bindings for HarmonyOS system kits, ArkUI components, and native C APIs.
-version: 1.0.0
+version: 1.1.0
 homepage: https://github.com/abandoft/ohos
 
 environment:

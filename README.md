@@ -6,7 +6,9 @@ Use Dart in a Flutter app to access HarmonyOS APIs, embed ArkUI components in yo
 
 ## Use HarmonyOS capabilities
 
-Import `package:ohos/ohos.dart` to access all 97 Kits. The following examples use the device information and file APIs.
+Import `package:ohos/ohos.dart` to access all 97 Kits. The following two examples show how.
+
+> To check whether the device supports common events, call `await ohosCanIUse('SystemCapability.Notification.CommonEvent')`.
 
 ### Read device information
 
@@ -56,6 +58,33 @@ Widget nativeText(OhosViewContent content) => SizedBox(
   ),
 );
 ```
+
+## Open a native page
+
+Set a Flutter button’s callback to `onPressed: () => showNativeMessage('Hello')`. Tapping the button opens an ArkUI page displaying “Hello”. The user can close it with the system back gesture or back button.
+
+```dart
+import 'package:ohos/globals/text.dart' as ark_text;
+import 'package:ohos/ohos.dart';
+
+Future<OhosPageCloseReason> showNativeMessage(String message) async {
+  final content = await ark_text.api.TextView({
+    'args': [message],
+    'attributes': {'padding': [48]},
+  });
+  try {
+    final page = await content.openPage();
+    return await page.closed;
+  } finally {
+    await content.dispose();
+  }
+}
+```
+
+To close the page from code, keep the `page` returned by `openPage()` and call `await page.close()`. The example waits for `page.closed` before releasing the component. The return value tells you why the page closed.
+
+- `OhosPageCloseReason.closed` means the user navigated back or the app closed the page.
+- `OhosPageCloseReason.detached` means the current UIAbility detached from the Flutter engine.
 
 ## Call native C APIs
 

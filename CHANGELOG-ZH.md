@@ -1,3 +1,10 @@
+## 1.1.0
+
+- 支持将 ArkUI 组件作为原生页面打开，并监听页面关闭。
+- 支持读写 ArkUI 组件的 `@Link` 双向绑定字段。
+- 支持用 `ohosCanIUse` 检查当前设备是否具备某项系统能力。
+- UIAbility 与 Flutter 引擎分离时，`withOhosAbility` 会报错。
+
 ## 1.0.0
 
 - 支持通过 Dart 调用 HarmonyOS 6.0.2 的系统能力。
