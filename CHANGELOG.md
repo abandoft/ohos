@@ -1,3 +1,7 @@
+## 1.2.0
+
+- Added `package:ohos/native.dart` as a cross-architecture entry point for C bindings.
+
 ## 1.1.0
 
 - Open prepared ArkUI content as a native page and observe when it closes.
