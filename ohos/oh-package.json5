@@ -1,0 +1,7 @@
+{
+  "name": "ohos",
+  "version": "1.0.0",
+  "description": "HarmonyOS API 22 bindings for com.abandoft.ohos",
+  "main": "index.ets",
+  "dependencies": { "@ohos/flutter_ohos": "file:./har/flutter.har" }
+}
