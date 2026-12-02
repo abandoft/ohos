@@ -1,0 +1,25 @@
+name: ohos
+description: Dart bindings for HarmonyOS system kits, ArkUI components, and native C APIs.
+version: 1.0.0
+homepage: https://github.com/abandoft/ohos
+
+environment:
+  sdk: '>=3.9.2 <4.0.0'
+  flutter: '>=3.35.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+dev_dependencies:
+  dart_style: 3.1.5
+  ffigen: 18.1.0
+  path: ^1.9.1
+  flutter_test:
+    sdk: flutter
+
+flutter:
+  plugin:
+    platforms:
+      ohos:
+        pluginClass: OhosPlugin
